@@ -1,0 +1,181 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Defines the data source (Neon) and the client generator (Prisma Client)
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../app/prisma"
+
+  // 2. THIS IS THE CORRECT PREVIEW FEATURE for the generator
+  previewFeatures = ["driverAdapters"]
+}
+
+// ... rest of your schema (User, Product, Category, etc.)
+
+// --- Auth.js Models ---
+// Required for Auth.js Prisma adapter
+// In prisma/schema.prisma
+// --- Clerk-Synced User Model ---
+// This table will be populated by webhooks from Clerk
+
+model User {
+  // This is the Clerk User ID, e.g., "user_2jfl..."
+  id String @id
+
+  email    String  @unique
+  name     String?
+  imageUrl String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // We no longer need:
+  // - hashedPassword
+  // - emailVerified
+  // - Account model
+  // - Session model
+  // - VerificationToken model
+  Account Account[]
+  Session Session[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// --- Dashboard Application Models ---
+
+model Brand {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[] // A brand can have many products
+}
+
+model Category {
+  id            String        @id @default(cuid())
+  name          String        @unique
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  products      Product[] // A category can have many products
+  subCategories Subcategory[] // A category can have many subcategories
+}
+
+model Subcategory {
+  id         String    @id @default(cuid())
+  name       String
+  categoryId String
+  category   Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  products   Product[] // A subcategory can have many products
+
+  // Relation to Purpose (Many-to-Many)
+  // This allows you to define which purposes are valid for this subcategory
+  purposes Purpose[]
+}
+
+model Purpose {
+  id        String    @id @default(cuid())
+  name      String    @unique // e.g., "Industrial", "Residential", "Commercial"
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[] // A purpose can be applied to many products
+
+  // Relation to Subcategory (Many-to-Many)
+  subcategories Subcategory[]
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String // You didn't list name, but a product needs one
+  description String?  @db.Text
+  imageUrl    String? // Will store the Cloudinary URL
+  amount      Decimal? // Use Decimal for currency to avoid float errors
+  stock       Int? // Optional stock
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // --- Relations ---
+  brandId String
+  brand   Brand  @relation(fields: [brandId], references: [id])
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  subcategoryId String
+  subcategory   Subcategory @relation(fields: [subcategoryId], references: [id])
+
+  purposeId String
+  purpose   Purpose @relation(fields: [purposeId], references: [id])
+}
+
+// --- Contact Form Model ---
+
+enum ContactStatus {
+  PENDING
+  REPLIED
+}
+
+model ContactSubmission {
+  id                   String        @id @default(cuid())
+  name                 String
+  email                String
+  phone                String?
+  subject              String
+  message              String        @db.Text
+  status               ContactStatus @default(PENDING)
+  clientAutomatedEmail Boolean       @default(false)
+  adminAutomatedEmail  Boolean       @default(false)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+}
+
+// --- Analytics Model ---
+
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  path      String // e.g., "/dashboard/products"
+  timestamp DateTime @default(now())
+  // You could add userAgent, ip, etc., if needed
+}
